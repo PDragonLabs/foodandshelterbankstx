@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Two-color overlap map of Texas food banks and pantry hubs (teal) and shelters (orange), with Tarrant County zoom, region filters and a searchable directory." />
+  <title>Texas Food Banks &amp; Shelters — Two-Color Overlap Map</title>
+
+  <!-- Social preview (Open Graph / Twitter Card) using the 3D scarcity map -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://pdragonlabs.github.io/foodandshelterbankstx/" />
+  <meta property="og:title" content="Texas Food Banks &amp; Shelters — Two-Color Overlap Map" />
+  <meta property="og:description" content="27 food banks &amp; pantry hubs (teal) and 37 shelters (orange) cross-referenced across all 254 Texas counties, with a Tarrant County zoom." />
+  <meta property="og:image" content="https://pdragonlabs.github.io/foodandshelterbankstx/assets/texas-3d-scarcity-map.png" />
+  <meta property="og:image:width" content="1152" />
+  <meta property="og:image:height" content="864" />
+  <meta property="og:image:alt" content="3D scarcity map of Texas with teal peaks for food banks and orange peaks for shelters along the Texas Triangle." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Texas Food Banks &amp; Shelters — Two-Color Overlap Map" />
+  <meta name="twitter:description" content="27 food banks &amp; pantry hubs (teal) and 37 shelters (orange) cross-referenced across all 254 Texas counties, with a Tarrant County zoom." />
+  <meta name="twitter:image" content="https://pdragonlabs.github.io/foodandshelterbankstx/assets/texas-3d-scarcity-map.png" />
+  <meta name="twitter:image:alt" content="3D scarcity map of Texas with teal peaks for food banks and orange peaks for shelters along the Texas Triangle." />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <h1>Texas Food Banks &amp; Shelters</h1>
+      <p class="subtitle">Two-Color Overlap Map · cross-referencing food access and shelter across all 254 Texas counties</p>
+    </div>
+    <ul class="summary-counts" aria-label="Summary counts">
+      <li class="count food"><span class="dot"></span><strong id="count-food">27</strong> Food Banks &amp; Pantry Hubs</li>
+      <li class="count shelter"><span class="dot"></span><strong id="count-shelter">37</strong> Shelters</li>
+      <li class="count counties"><strong>254</strong> Counties</li>
+    </ul>
+  </header>
+
+  <section class="controls" aria-label="Map controls">
+    <div class="control-group">
+      <span class="control-label" id="layer-label">Layer</span>
+      <div class="segmented" role="group" aria-labelledby="layer-label" id="layer-toggle">
+        <button type="button" data-layer="Both" class="active" aria-pressed="true">Both</button>
+        <button type="button" data-layer="Food Banks" aria-pressed="false">Food Banks</button>
+        <button type="button" data-layer="Shelters" aria-pressed="false">Shelters</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label class="control-label" for="region-filter">Region</label>
+      <select id="region-filter">
+        <option value="All regions">All regions</option>
+        <option value="Tarrant County (Zoom)">Tarrant County (Zoom)</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <span class="control-label">Overlays</span>
+      <div class="button-row">
+        <button type="button" id="triangle-toggle" class="toggle-btn" aria-pressed="false" title="Dallas–Fort Worth ↔ Houston ↔ San Antonio">
+          <span class="tri-icon" aria-hidden="true">△</span> Texas Triangle
+        </button>
+        <button type="button" id="view-toggle" class="toggle-btn" aria-pressed="false" title="Switch between flat 2D and tilted 3D view">
+          2D View
+        </button>
+      </div>
+    </div>
+
+    <div class="control-group grow">
+      <label class="control-label" for="search-box">Search</label>
+      <input type="search" id="search-box" placeholder="Name, city, county, address or type…" autocomplete="off" />
+    </div>
+
+    <div class="control-group">
+      <span class="control-label">&nbsp;</span>
+      <button type="button" id="reset-btn" class="toggle-btn subtle" title="Reset layer, region and search filters">Reset filters</button>
+    </div>
+
+    <div class="control-group">
+      <span class="control-label">Data <span id="data-badge" class="data-badge" hidden>custom</span></span>
+      <div class="button-row">
+        <button type="button" id="add-btn" class="toggle-btn accent">+ Add Location</button>
+        <button type="button" id="import-btn" class="toggle-btn">Import JSON</button>
+        <button type="button" id="export-btn" class="toggle-btn">Export JSON</button>
+        <button type="button" id="restore-btn" class="toggle-btn subtle" title="Clear saved changes and restore the default 64 locations">Reset data</button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden />
+      </div>
+      <span class="muted" style="font-size: 0.75rem;">Edits save to this browser only. Use <strong>Export JSON</strong> to save a copy to your device, or <strong>Reset data</strong> for the default 64.</span>
+    </div>
+  </section>
+
+  <div class="pick-banner" id="pick-banner" hidden role="status">
+    Click the map to set the location's latitude and longitude.
+    <button type="button" id="pick-cancel" class="toggle-btn subtle">Cancel</button>
+  </div>
+
+  <main class="layout">
+    <section class="map-wrap" aria-label="Interactive map">
+      <div id="map"></div>
+      <div class="map-legend" aria-label="Legend">
+        <div><span class="dot food"></span> Food Banks &amp; Pantry Hubs</div>
+        <div><span class="dot shelter"></span> Shelters</div>
+        <div class="legend-triangle" id="legend-triangle" hidden><span class="tri-line"></span> Texas Triangle</div>
+      </div>
+      <div class="map-status" id="map-status" role="status">Loading data…</div>
+      <div class="map-error" id="map-error" hidden></div>
+    </section>
+
+    <aside class="panel" aria-label="Directory and details">
+      <div class="panel-detail" id="detail-panel">
+        <p class="muted">Select a marker or a directory entry to see its details.</p>
+      </div>
+      <div class="panel-list-head">
+        <h2>Directory</h2>
+        <span class="muted" id="list-count"></span>
+      </div>
+      <ul class="directory" id="directory"></ul>
+    </aside>
+  </main>
+
+  <section class="gallery" aria-label="Map images">
+    <figure>
+      <a href="./assets/texas-3d-scarcity-map.png" target="_blank" rel="noopener">
+        <img src="./assets/texas-3d-scarcity-map.png" alt="Stylized 3D scarcity map of Texas with teal peaks for food banks and orange peaks for shelters, concentrated along the Texas Triangle." loading="lazy" />
+      </a>
+      <figcaption><strong>3D scarcity view.</strong> Countable teal and orange peaks show how sparse coverage is across 254 counties; most locations cluster along the Texas Triangle.</figcaption>
+    </figure>
+    <figure>
+      <a href="./assets/tarrant-county-zoom.png" target="_blank" rel="noopener">
+        <img src="./assets/tarrant-county-zoom.png" alt="Tarrant County zoom map with 8 food bank and pantry locations in teal and 8 shelters in orange, plus downtown Fort Worth and central Arlington insets." loading="lazy" />
+      </a>
+      <figcaption><strong>Tarrant County zoom.</strong> 8 food locations and 8 shelters, with insets for downtown Fort Worth and central Arlington. SafeHaven is omitted because domestic-violence shelter addresses are confidential.</figcaption>
+    </figure>
+  </section>
+
+  <footer class="site-footer" id="site-footer">
+    <p><strong>Finding help.</strong> These are major locations, not a complete list of every pantry or shelter. For a bed or food near you, dial <strong>2-1-1</strong> (or 877-541-7905) to reach <a href="https://www.211texas.org/" target="_blank" rel="noopener">2-1-1 Texas</a>, the free, 24/7 referral line. Domestic-violence shelters such as SafeHaven of Tarrant County keep their addresses confidential, so they are not mapped.</p>
+    <p style="margin-top: 0.5rem;"><strong>Default data &amp; local edits.</strong> The map loads the default 64 locations from <code>data.json</code>. Any locations you add, edit, delete, or import are saved only in this browser on your device and do not change the live site. Use <strong>Export JSON</strong> to save a file to your device, or <strong>Reset data</strong> to restore the default 64.</p>
+  </footer>
+
+  <!-- Add Location modal -->
+  <dialog id="add-dialog" class="modal" aria-labelledby="add-title">
+    <form id="add-form" method="dialog" novalidate>
+      <div class="modal-head">
+        <h2 id="add-title">Add Location</h2>
+        <button type="button" class="icon-btn" id="add-close" aria-label="Close">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="span2">Name *<input name="name" id="f-name" required maxlength="160" /></label>
+        <label>Type *
+          <select name="category" id="f-category">
+            <option value="food_bank">Food Bank / Pantry Hub</option>
+            <option value="shelter">Shelter</option>
+          </select>
+        </label>
+        <label>Region *
+          <select name="region" id="f-region"></select>
+        </label>
+        <label>City *<input name="city" id="f-city" required maxlength="80" /></label>
+        <label>County *<input name="county" id="f-county" required maxlength="80" placeholder="e.g. Travis" /></label>
+        <label class="span2">Street address *<input name="address" id="f-address" required maxlength="200" placeholder="123 Main St, Austin, TX 78701" /></label>
+        <label>Latitude *<input name="lat" id="f-lat" type="number" step="any" required placeholder="30.2672" /></label>
+        <label>Longitude *<input name="lon" id="f-lon" type="number" step="any" required placeholder="-97.7431" /></label>
+        <div class="span2 pick-row">
+          <button type="button" id="pick-btn" class="toggle-btn">📍 Pick on map</button>
+          <span class="muted">Or type decimal degrees (Texas longitudes are negative).</span>
+        </div>
+        <label>Phone (optional)<input name="phone" id="f-phone" maxlength="40" placeholder="(512) 555-0100" /></label>
+        <label>Website (optional)<input name="url" id="f-url" type="url" maxlength="300" placeholder="https://" /></label>
+        <label class="span2">Notes (optional)<textarea name="details" id="f-details" rows="3" maxlength="600"></textarea></label>
+        <label class="check span2"><input type="checkbox" id="f-tarrant" /> Include in the Tarrant County (Zoom) view</label>
+      </div>
+      <p class="muted" style="font-size: 0.8rem; margin: 0.5rem 0 0;">Saved in this browser only — not published to the live site. Use <strong>Export JSON</strong> to save a copy to your device.</p>
+      <p class="form-error" id="add-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="toggle-btn subtle" id="add-cancel">Cancel</button>
+        <button type="submit" class="toggle-btn accent" id="add-save">Save location</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Import JSON modal -->
+  <dialog id="import-dialog" class="modal" aria-labelledby="import-title">
+    <div class="modal-head">
+      <h2 id="import-title">Import JSON</h2>
+      <button type="button" class="icon-btn" id="import-close" aria-label="Close">×</button>
+    </div>
+    <div id="import-summary" class="import-summary"></div>
+    <fieldset class="import-modes">
+      <legend>How should it be applied?</legend>
+      <label class="check"><input type="radio" name="import-mode" value="merge" checked /> <span><strong>Merge</strong> — add new locations and update existing ones with the same <code>id</code>; keep everything else.</span></label>
+      <label class="check"><input type="radio" name="import-mode" value="replace" /> <span><strong>Replace</strong> — discard the current locations and use only the imported ones.</span></label>
+    </fieldset>
+    <p class="form-error" id="import-error" role="alert" hidden></p>
+    <div class="modal-actions">
+      <button type="button" class="toggle-btn subtle" id="import-cancel">Cancel</button>
+      <button type="button" class="toggle-btn accent" id="import-apply">Import</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
